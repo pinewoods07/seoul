@@ -19,9 +19,17 @@ def load_data():
     # 컬럼명 공백 제거
     df.columns = df.columns.str.strip()
     
-    # 날짜 컬럼 파싱
+    # 날짜 컬럼 감지
     date_col = [col for col in df.columns if "날짜" in col or "date" in col.lower()][0]
-    df["날짜_dt"] = pd.to_datetime(df[date_col])
+    
+    # [수정] 탭(\t) 및 공백 제거 후 빈 값 처리
+    df[date_col] = df[date_col].astype(str).str.strip()
+    df = df[df[date_col] != ""]
+    
+    # [수정] errors='coerce'를 추가하여 이상치/빈 문자열을 NaT로 처리 후 삭제
+    df["날짜_dt"] = pd.to_datetime(df[date_col], errors="coerce")
+    df = df.dropna(subset=["날짜_dt"])
+    
     df["연도"] = df["날짜_dt"].dt.year
     df["월일"] = df["날짜_dt"].dt.strftime("%m-%d")
     
