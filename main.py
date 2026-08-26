@@ -1,8 +1,6 @@
 import streamlit as st
 import pandas as pd
 import datetime
-import plotly.express as px
-import plotly.graph_objects as go
 
 # 페이지 기본 설정
 st.set_page_config(page_title="서울시 기온 분석", page_icon="☀️", layout="wide")
@@ -12,12 +10,9 @@ st.set_page_config(page_title="서울시 기온 분석", page_icon="☀️", lay
 # ---------------------------
 st.markdown("""
 <style>
-    /* 전체 배경 */
     .stApp {
         background: linear-gradient(180deg, #fef6e4 0%, #ffffff 40%);
     }
-
-    /* 메인 타이틀 */
     .main-title {
         font-size: 2.4rem;
         font-weight: 800;
@@ -31,8 +26,6 @@ st.markdown("""
         font-size: 1.05rem;
         margin-bottom: 1.5rem;
     }
-
-    /* 카드 스타일 컨테이너 */
     .card {
         background-color: white;
         padding: 1.5rem;
@@ -40,8 +33,6 @@ st.markdown("""
         box-shadow: 0 4px 14px rgba(0,0,0,0.08);
         margin-bottom: 1.2rem;
     }
-
-    /* metric 카드 강조 */
     div[data-testid="stMetric"] {
         background-color: #fff5e6;
         border: 1px solid #ffd8a8;
@@ -57,17 +48,22 @@ st.markdown("""
         color: #c0392b;
         font-weight: 800;
     }
-
-    /* 서브헤더 스타일 */
     h3 {
         color: #34495e;
         border-left: 5px solid #f39c12;
         padding-left: 10px;
     }
-
-    /* 구분선 색상 */
     hr {
         border-top: 2px solid #f4e3c1;
+    }
+    .highlight-box {
+        background-color: #fdebd0;
+        border-left: 6px solid #e67e22;
+        padding: 12px 18px;
+        border-radius: 10px;
+        font-size: 1.05rem;
+        margin-top: 10px;
+        margin-bottom: 10px;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -86,7 +82,7 @@ with st.sidebar:
     st.write("""
     1. **시작일**과 **종료일**(월-일 기준)을 선택하세요.
     2. 선택한 기간에 대해 **연도별 평균 기온**을 비교합니다.
-    3. 가장 더웠던 해가 그래프에서 빨간색으로 강조됩니다.
+    3. 가장 더웠던 해가 아래 카드와 표에서 강조됩니다.
     """)
     st.info("💡 예: 매년 7월 15일 ~ 8월 15일 사이 무더위를 비교해보세요!")
 
@@ -167,6 +163,8 @@ try:
         coldest_year = int(coldest_row["연도"])
         coldest_temp = round(coldest_row[temp_col], 2)
 
+        overall_avg = round(yearly_avg[temp_col].mean(), 2)
+
         # ---------------------------
         # 핵심 정보 강조 (Metric 카드)
         # ---------------------------
@@ -174,71 +172,47 @@ try:
         m1, m2, m3 = st.columns(3)
         m1.metric(label="🔥 가장 더웠던 해", value=f"{hottest_year}년", delta=f"{hottest_temp} ℃")
         m2.metric(label="❄️ 가장 덜 더웠던 해", value=f"{coldest_year}년", delta=f"{coldest_temp} ℃", delta_color="inverse")
-        m3.metric(label="📈 전체 평균 기온", value=f"{round(yearly_avg[temp_col].mean(), 2)} ℃")
+        m3.metric(label="📈 전체 평균 기온", value=f"{overall_avg} ℃")
+
+        st.markdown(
+            f'<div class="highlight-box">🔥 <b>{hottest_year}년</b>이 '
+            f'{start_md} ~ {end_md} 기간 동안 평균 <b>{hottest_temp}℃</b>로 가장 더웠습니다!</div>',
+            unsafe_allow_html=True
+        )
 
         # ---------------------------
-        # Plotly 그래프 (막대그래프 + 강조)
+        # 막대그래프 (Streamlit 내장 차트)
         # ---------------------------
         st.markdown('<div class="card">', unsafe_allow_html=True)
         st.subheader(f"📊 연도별 평균 기온 ({start_md} ~ {end_md})")
 
-        # 색상: 가장 더웠던 해만 빨간색, 나머지는 주황빛 그라데이션
-        colors = [
-            "#e74c3c" if year == hottest_year else "#f4b183"
-            for year in yearly_avg["연도"]
-        ]
+        chart_df = yearly_avg.set_index("연도")[[temp_col]]
+        st.bar_chart(chart_df, color="#e67e22", height=420)
 
-        fig = go.Figure(data=[
-            go.Bar(
-                x=yearly_avg["연도"],
-                y=yearly_avg[temp_col],
-                marker_color=colors,
-                text=[f"{v:.1f}℃" for v in yearly_avg[temp_col]],
-                textposition="outside",
-                hovertemplate="연도: %{x}<br>평균기온: %{y:.2f}℃<extra></extra>"
-            )
-        ])
-
-        fig.update_layout(
-            xaxis_title="연도",
-            yaxis_title=f"{temp_col} (℃)",
-            plot_bgcolor="white",
-            paper_bgcolor="white",
-            font=dict(size=14),
-            margin=dict(t=30, b=30, l=30, r=30),
-            height=480,
-            xaxis=dict(type="category", tickangle=0),
-        )
-
-        st.plotly_chart(fig, use_container_width=True)
+        st.caption(f"🔎 그래프에서 가장 높은 막대가 **{hottest_year}년**입니다.")
         st.markdown('</div>', unsafe_allow_html=True)
 
         # ---------------------------
-        # 추이선 그래프 (선택적 - 트렌드 확인용)
+        # 선 그래프 (추이 확인용)
         # ---------------------------
         st.markdown('<div class="card">', unsafe_allow_html=True)
         st.subheader("📈 연도별 기온 변화 추이")
-        fig_line = px.line(
-            yearly_avg, x="연도", y=temp_col, markers=True,
-            line_shape="spline"
-        )
-        fig_line.update_traces(line_color="#e67e22", marker=dict(size=8, color="#d35400"))
-        fig_line.update_layout(
-            plot_bgcolor="white",
-            paper_bgcolor="white",
-            xaxis_title="연도",
-            yaxis_title=f"{temp_col} (℃)",
-            height=400,
-        )
-        st.plotly_chart(fig_line, use_container_width=True)
+        st.line_chart(chart_df, color="#c0392b", height=350)
         st.markdown('</div>', unsafe_allow_html=True)
 
         # ---------------------------
-        # 원본 데이터 확인 (접기/펼치기)
+        # 원본 데이터 확인 (강조 포함)
         # ---------------------------
         with st.expander("🔍 연도별 상세 데이터 보기"):
+            display_df = yearly_avg.rename(columns={temp_col: f"{temp_col}(℃)"}).round(2)
+
+            def highlight_hottest(row):
+                if int(row["연도"]) == hottest_year:
+                    return ["background-color: #fadbd8"] * len(row)
+                return [""] * len(row)
+
             st.dataframe(
-                yearly_avg.rename(columns={temp_col: f"{temp_col}(℃)"}).round(2),
+                display_df.style.apply(highlight_hottest, axis=1),
                 use_container_width=True
             )
 
