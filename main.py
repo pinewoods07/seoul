@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 import datetime
+import calendar
 
 # 페이지 기본 설정
 st.set_page_config(page_title="서울시 기온 분석", page_icon="☀️", layout="wide")
@@ -69,11 +70,17 @@ st.markdown("""
         margin: 10px 0 20px 0;
         box-shadow: 0 2px 8px rgba(0,0,0,0.04);
     }
-
-    /* 탭 스타일 */
-    .stTabs [data-baseweb="tab-list"] {
-        gap: 10px;
+    .info-note {
+        background-color: #eaf2f8;
+        border-left: 5px solid #5dade2;
+        padding: 10px 16px;
+        border-radius: 10px;
+        font-size: 0.92rem;
+        color: #2874a6;
+        margin-bottom: 1rem;
     }
+
+    .stTabs [data-baseweb="tab-list"] { gap: 10px; }
     .stTabs [data-baseweb="tab"] {
         background-color: #fff5e6;
         border-radius: 10px 10px 0 0;
@@ -86,7 +93,6 @@ st.markdown("""
         color: white !important;
     }
 
-    /* 랭킹 뱃지 */
     .rank-badge {
         display: inline-block;
         width: 28px;
@@ -114,7 +120,7 @@ st.markdown('<div class="sub-caption">비교하고 싶은 월·일을 선택하�
 with st.sidebar:
     st.header("📌 사용 방법")
     st.write("""
-    1. **시작일**과 **종료일**(월-일 기준)을 선택하세요.
+    1. **월/일**을 선택하세요. (연도는 신경 쓰지 않아도 됩니다!)
     2. 선택한 기간에 대해 **연도별 평균 기온**을 비교합니다.
     3. 가장 더웠던 해가 카드, 그래프, 랭킹에서 강조됩니다.
     """)
@@ -170,29 +176,32 @@ try:
     df, temp_col = load_data()
 
     # ---------------------------
-    # UI: 기간 선택 (카드 스타일)
+    # UI: 월/일 선택 (연도 없는 선택 위젯)
     # ---------------------------
     st.markdown('<div class="card">', unsafe_allow_html=True)
-    st.subheader("📅 조회 기간 선택")
-    col1, col2 = st.columns(2)
+    st.subheader("📅 조회 기간 선택 (월/일만 선택하세요)")
+    st.markdown(
+        '<div class="info-note">ℹ️ 연도는 자동으로 데이터 전체 기간(모든 연도)을 대상으로 비교합니다. '
+        '아래에서 <b>월</b>과 <b>일</b>만 선택해주세요.</div>',
+        unsafe_allow_html=True
+    )
+
+    col1, col2, col3, col4 = st.columns(4)
     with col1:
-        start_date = st.date_input(
-            "시작일",
-            value=datetime.date(2024, 7, 15),
-            min_value=datetime.date(2024, 1, 1),
-            max_value=datetime.date(2024, 12, 31)
-        )
+        start_month = st.selectbox("시작 월", list(range(1, 13)), index=6, key="sm")
     with col2:
-        end_date = st.date_input(
-            "종료일",
-            value=datetime.date(2024, 8, 15),
-            min_value=datetime.date(2024, 1, 1),
-            max_value=datetime.date(2024, 12, 31)
-        )
+        start_day_max = calendar.monthrange(2024, start_month)[1]
+        start_day = st.selectbox("시작 일", list(range(1, start_day_max + 1)), index=14, key="sd")
+    with col3:
+        end_month = st.selectbox("종료 월", list(range(1, 13)), index=7, key="em")
+    with col4:
+        end_day_max = calendar.monthrange(2024, end_month)[1]
+        end_day = st.selectbox("종료 일", list(range(1, end_day_max + 1)), index=14, key="ed")
+
     st.markdown('</div>', unsafe_allow_html=True)
 
-    start_md = start_date.strftime("%m-%d")
-    end_md = end_date.strftime("%m-%d")
+    start_md = f"{start_month:02d}-{start_day:02d}"
+    end_md = f"{end_month:02d}-{end_day:02d}"
 
     if start_md <= end_md:
         filtered_df = df[(df["월일"] >= start_md) & (df["월일"] <= end_md)]
@@ -214,9 +223,6 @@ try:
         overall_avg = round(yearly_avg[temp_col].mean(), 2)
         emoji = get_weather_emoji(hottest_temp)
 
-        # ---------------------------
-        # 핵심 정보 강조 (Metric 카드)
-        # ---------------------------
         st.divider()
         m1, m2, m3 = st.columns(3)
         m1.metric(label="🔥 가장 더웠던 해", value=f"{hottest_year}년", delta=f"{hottest_temp} ℃")
@@ -225,13 +231,11 @@ try:
 
         st.markdown(
             f'<div class="highlight-box">{emoji} <b>{hottest_year}년</b>이 '
-            f'{start_md} ~ {end_md} 기간 동안 평균 <b>{hottest_temp}℃</b>로 가장 더웠습니다!</div>',
+            f'{start_md} ~ {end_md} 기간 동안 평균 <b>{hottest_temp}℃</b>로 가장 더웠습니다! '
+            f'(총 {len(yearly_avg)}개 연도 비교)</div>',
             unsafe_allow_html=True
         )
 
-        # ---------------------------
-        # 탭으로 구성: 그래프 / 랭킹 / 상세데이터
-        # ---------------------------
         tab1, tab2, tab3 = st.tabs(["📊 그래프 보기", "🏆 더위 랭킹 Top 5", "🔍 상세 데이터"])
 
         chart_df = yearly_avg.set_index("연도")[[temp_col]]
